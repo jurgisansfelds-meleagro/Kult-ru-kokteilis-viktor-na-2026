@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Jurģis Ansfelds">
+<meta name="description" content="Kultūru kokteilis — live team quiz: players join by QR code on their phones, answer timed questions and race up the leaderboard. Made by Jurģis Ansfelds (jurgis.ansfelds@gmail.com).">
+<meta name="application-name" content="Kultūru kokteilis">
+<link rel="author" href="mailto:jurgis.ansfelds@gmail.com">
+<title>Kultūru kokteilis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#4a0d24;--bg2:#350818;--card:#5e1530;--ink:#fff6f0;--mute:#e9b9c6;--lime:#c8f169;--a0:#ff5a5f;--a1:#2ea8ff;--a2:#ffc21a;--ok:#3ddc84;--bad:#ff4d6d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.4 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:800;line-height:1.08}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:48px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+.btn{background:var(--lime);color:#2a0612;font-weight:800;padding:12px 26px;font-size:20px}
+.btn:disabled{opacity:.45;cursor:default}
+.ghost{background:transparent;color:var(--mute);border:2px solid #ffffff33;padding:8px 16px;font-size:15px}
+.mute{color:var(--mute)}
+.credit{font-size:13px;color:var(--mute);opacity:.75;text-align:center;padding:10px}
+.credit a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{min-height:100vh;display:flex;flex-direction:column}
+.boot{flex:1;display:grid;place-items:center;text-align:center;padding:24px}
+.boot h1{font-size:clamp(36px,6vw,72px)}
+.boot h1 span{color:var(--lime)}
+</style>
+<main id="app"><div class="boot"><div><h1>Kultūru <span>kokteilis</span></h1><p class="mute" id="bootmsg">Ielādē…</p></div></div></main>
+
+<style>
+/* ---------- shared bits ---------- */
+.shape{width:1em;height:1em;flex:none}
+.opt0{background:var(--a0)}.opt1{background:var(--a1)}.opt2{background:var(--a2);color:#2a0612}
+.av{display:inline-grid;place-items:center;border-radius:50%;background:#ffffff1f;flex:none}
+.bar{height:10px;border-radius:6px;background:#ffffff22;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--lime);width:100%;transform-origin:left}
+/* ---------- host (big screen) ---------- */
+.H{flex:1;display:flex;flex-direction:column;padding:clamp(16px,2.4vw,40px);gap:clamp(14px,2vw,32px)}
+.Htop{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.Htop h1{font-size:clamp(28px,3vw,52px)}.Htop h1 span{color:var(--lime)}
+.lobby{flex:1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,3vw,48px)}
+.joinbox{background:var(--bg2);border-radius:28px;padding:clamp(18px,2.4vw,40px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+.joinbox h2{font-size:clamp(24px,2.6vw,44px)}
+.qr{background:#fff;border-radius:20px;padding:14px;width:min(100%,46vh,440px);aspect-ratio:1}
+.qr svg{width:100%;height:100%;display:block}
+.url{font-size:clamp(14px,1.2vw,20px);word-break:break-all;color:var(--mute)}
+.code{font-size:clamp(28px,3vw,52px);font-weight:800;letter-spacing:.12em;color:var(--lime)}
+.people{display:flex;flex-direction:column;gap:16px}
+.people h2{font-size:clamp(24px,2.4vw,40px)}
+.grid{display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start}
+.chip{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:999px;padding:6px 18px 6px 6px;font-size:clamp(17px,1.5vw,26px);font-weight:700;animation:pop .35s ease-out}
+.chip .av{width:1.9em;height:1.9em;font-size:1.1em}
+.chip.off{opacity:.45}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.warn{background:#ffc21a;color:#2a0612;border-radius:14px;padding:12px 16px;font-weight:700}
+.qhead{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.qnum{font-size:clamp(18px,1.6vw,28px);color:var(--mute);font-weight:700}
+.qtext{font-size:clamp(30px,3.6vw,64px);text-align:center;max-width:1400px;margin:0 auto}
+.timer{width:clamp(80px,8vw,140px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:clamp(36px,4vw,72px);font-weight:800;background:var(--lime);color:#2a0612}
+.timer.low{background:var(--a0);color:#fff}
+.opts{display:grid;gap:clamp(10px,1.4vw,22px)}
+.opt{display:flex;align-items:center;gap:.6em;border-radius:20px;padding:clamp(14px,1.6vw,28px);font-size:clamp(20px,2.2vw,40px);font-weight:700;color:#fff;position:relative;overflow:hidden}
+.opt .shape{width:1.2em;height:1.2em}
+.opt .n{margin-left:auto;font-size:.9em;font-weight:800;background:#00000033;border-radius:12px;padding:2px 14px}
+.opt.dim{opacity:.28}
+.opt.win{outline:6px solid var(--lime);outline-offset:4px}
+.drumtx{font-size:clamp(24px,2.4vw,44px);color:var(--lime);font-weight:800;animation:pulse .5s ease-in-out infinite alternate}
+.drumt{animation:pulse .25s ease-in-out infinite alternate}
+.shake .opt{animation:shake .18s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+@keyframes shake{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+.ready{flex:1;display:flex;flex-direction:column;justify-content:center;gap:28px}
+.ready .bar{max-width:700px;width:100%;margin:0 auto;height:14px}
+.count{font-size:clamp(18px,1.6vw,28px);text-align:center;color:var(--mute)}
+.count b{color:var(--ink);font-size:1.4em}
+.rev{flex:1;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(16px,2.6vw,44px)}
+.rev .qtext{font-size:clamp(22px,2.2vw,40px);text-align:left;margin:0}
+.rev .opt{font-size:clamp(16px,1.5vw,28px);padding:clamp(10px,1vw,18px);border-radius:16px}
+.rev .opts{gap:clamp(8px,.9vw,14px)}
+.expl{font-size:clamp(18px,1.6vw,28px);color:var(--lime);font-weight:700}
+.panel{background:var(--bg2);border-radius:24px;padding:clamp(14px,1.8vw,28px);display:flex;flex-direction:column;gap:10px}
+.panel h3{font-size:clamp(20px,1.8vw,32px);margin-bottom:4px}
+.row{display:flex;align-items:center;gap:12px;font-size:clamp(16px,1.35vw,24px);font-weight:700;padding:4px 0;animation:slide .4s ease-out both}
+.row .av{width:1.9em;height:1.9em;font-size:1em}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .pl{width:2.1em;text-align:right;color:var(--mute)}
+.row .pts{font-variant-numeric:tabular-nums}
+.row .plus{color:var(--ok);font-variant-numeric:tabular-nums}
+.row .tm{color:var(--mute);font-variant-numeric:tabular-nums;font-weight:500}
+.up{color:var(--ok);font-size:.8em}.down{color:var(--bad);font-size:.8em}
+@keyframes slide{from{transform:translateX(-20px);opacity:0}}
+.cols2{display:grid;gap:clamp(14px,2vw,28px);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.foot{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+/* podium */
+.pod{flex:1;display:flex;flex-direction:column;align-items:center;gap:20px}
+.pod h2{font-size:clamp(34px,4vw,72px)}
+.stands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:clamp(10px,2vw,32px);width:min(1200px,100%);flex:1;max-height:70vh}
+.stand{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;height:100%}
+.stand .who{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;opacity:0;transform:translateY(30px);transition:all .7s cubic-bezier(.2,1.4,.4,1)}
+.stand.show .who{opacity:1;transform:none}
+.stand .who .av{width:clamp(70px,8vw,140px);height:clamp(70px,8vw,140px);font-size:clamp(40px,5vw,84px);background:#ffffff26}
+.stand .who b{font-size:clamp(20px,2.2vw,38px)}
+.stand .who span{font-size:clamp(16px,1.6vw,28px);color:var(--mute)}
+.block{width:100%;border-radius:20px 20px 0 0;display:grid;place-items:start center;padding-top:14px;font-size:clamp(40px,5vw,96px);font-weight:800;color:#2a0612}
+.p1 .block{height:55%;background:var(--lime)}.p2 .block{height:40%;background:#fff6f0}.p3 .block{height:28%;background:var(--a2)}
+.rest{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:center;max-width:1200px}
+.rest .row{animation:none}
+@media(max-width:800px){.lobby,.rev,.cols2{grid-template-columns:minmax(0,1fr)}}
+/* ---------- player (phone) ---------- */
+.P{flex:1;display:flex;flex-direction:column;padding:18px 16px calc(18px + env(safe-area-inset-bottom));gap:16px;max-width:560px;width:100%;margin:0 auto}
+.Ptop{display:flex;align-items:center;gap:10px;font-weight:700}
+.Ptop .av{width:40px;height:40px;font-size:24px}
+.Ptop .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.Ptop .sc{color:var(--lime)}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+.center h2{font-size:32px}
+.big{font-size:72px;line-height:1}
+label{font-weight:700;display:block;margin-bottom:8px}
+input[type=text]{width:100%;font:inherit;font-size:20px;padding:14px 16px;border-radius:14px;border:2px solid #ffffff33;background:var(--bg2);color:var(--ink)}
+.avs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.avs button{background:var(--bg2);font-size:30px;aspect-ratio:1;border:3px solid transparent;padding:0}
+.avs button[aria-pressed=true]{border-color:var(--lime);background:var(--card)}
+.pq{font-size:21px;font-weight:700;text-align:center}
+.pbtns{display:grid;gap:12px;flex:1;align-content:stretch}
+.pbtns button{display:flex;align-items:center;gap:12px;text-align:left;padding:16px;font-size:18px;font-weight:700;color:#fff;min-height:84px;border-radius:18px}
+.pbtns button .shape{width:30px;height:30px}
+.pbtns button.opt2{color:#2a0612}
+.pbtns button.picked{outline:5px solid #fff;outline-offset:3px}
+.pbtns.locked button:not(.picked){opacity:.35}
+.result{border-radius:24px;padding:24px 18px;text-align:center;display:flex;flex-direction:column;gap:6px}
+.result.ok{background:var(--ok);color:#06301a}.result.no{background:var(--bad);color:#fff}
+.result h2{font-size:36px}
+.result .gain{font-size:26px;font-weight:800}
+.rank{background:var(--bg2);border-radius:20px;padding:16px;text-align:center}
+.rank b{font-size:40px;color:var(--lime)}
+.top .row{font-size:17px;animation:none}
+.top .row.me{color:var(--lime)}
+.correct{background:var(--bg2);border-radius:16px;padding:12px 14px;font-weight:700}
+</style>
+
+<p class="credit" id="credit">Kultūru kokteilis · Made by Jurģis Ansfelds · <a href="mailto:jurgis.ansfelds@gmail.com">jurgis.ansfelds@gmail.com</a></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script>
+{
+/* ================= QUESTIONS =================
+   t = question, o = answer options, c = number of the correct option (0 = first), e = explanation shown after */
+const Q = [
+ {
+  "t": "1. Kurš fakts par Katrīnu nav patiess?",
+  "o": [
+   "Mīļākais vīns ir Primitivo",
+   "Katrīnai ir niršanas sertifikāts līdz 20 m dziļumā",
+   "Katrīnai ir someljē sertifikāts"
+  ],
+  "c": 2,
+  "e": "Nepatiess fakts: Katrīnai ir someljē sertifikāts"
+ },
+ {
+  "t": "2. Kurš fakts par Gitu nav patiess?",
+  "o": [
+   "Gitai garšo pelmeņi",
+   "Nav nevienas melnas bikses",
+   "Patīk dzert siltu ūdeni"
+  ],
+  "c": 0,
+  "e": "Nepatiess fakts: Gitai garšo pelmeņi"
+ },
+ {
+  "t": "3. Kurš fakts par Elzu nav patiess?",
+  "o": [
+   "Elza ir lekusi divas reizes no vagoniņa ar gumiju",
+   "Ir nakšņojusi Kangaru kalnu skatu tornī",
+   "Ir piečurājusi Lisabonas centrālo pludmali"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Ir nakšņojusi Kangaru kalnu skatu tornī"
+ },
+ {
+  "t": "4. Kurš fakts par Ģirtu nav patiess?",
+  "o": [
+   "Ģirts ir bijis solāriju sauļošanās kosmētikas izplatītājs",
+   "Nāks dejot \"Rudzos\"",
+   "Ir piedzirdījis mācītāju pirms Dievkalpojuma"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Nāks dejot \"Rudzos\""
+ },
+ {
+  "t": "5. Kurš fakts nav patiess par Aigu Auzāni?",
+  "o": [
+   "Aiga ir izlasījusi Bībeli",
+   "Ir mācījusies Braila rakstu",
+   "Ir piedalījusies cūkas/sivēnu dzemdībās"
+  ],
+  "c": 0,
+  "e": "Nepatiess fakts: Aiga ir izlasījusi Bībeli"
+ },
+ {
+  "t": "6. Kurš fakts nav patiess par Agnesi?",
+  "o": [
+   "Agnese pusgadu ir dzīvojusi Horvātijā",
+   "Ir izcīnījusi 3. vietu Zelta mopēda sacensībās",
+   "Ir piedalījusies amatieru rallijā kā stūrmane"
+  ],
+  "c": 2,
+  "e": "Nepatiess fakts: Ir piedalījusies amatieru rallijā kā stūrmane"
+ },
+ {
+  "t": "7. Kurš ir nepatiess fakts par Āri?",
+  "o": [
+   "Āris gribētu izlekt ar izpletni",
+   "Piedalījies LV čempionātā burāšanā",
+   "Bijusi ilgstoša saskarsme ar Policijas nepilngadīgo lietu inspekciju"
+  ],
+  "c": 0,
+  "e": "Nepatiess fakts: Āris gribētu izlekt ar izpletni"
+ },
+ {
+  "t": "8. Kurš fakts nav patiess par Zandu?",
+  "o": [
+   "Rudzi ir Zandas piektais deju kolektīvs",
+   "Bērnībā laukos bija suņi vārdā Čiks un Diks",
+   "Mīļākais alus ir Brenguļu gaišais alus"
+  ],
+  "c": 2,
+  "e": "Nepatiess fakts: Mīļākais alus ir Brenguļu gaišais alus"
+ },
+ {
+  "t": "9. Kurš fakts nav patiess par Jāni?",
+  "o": [
+   "Patīk sēņot",
+   "Patīk veci, nederīgi krāmi",
+   "Patīk klausīties senu mūziku"
+  ],
+  "c": 0,
+  "e": "Nepatiess fakts: Patīk sēņot"
+ },
+ {
+  "t": "10. Kurš fakts nav patiess par Arti?",
+  "o": [
+   "Ir izlecis no Siguldas vagoniņa",
+   "Ir bijis pīrsings uzacī līdz 24 gadu vecumam",
+   "Ir piedalījies frizieru skolas eksāmenā"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Ir bijis pīrsings uzacī līdz 24 gadu vecumam"
+ },
+ {
+  "t": "11. Kurš fakts nav patiess par Agnesi (mazo)?",
+  "o": [
+   "Agnese ir uztaisījusi Nameja gredzenu",
+   "Ir izlekusi ar izpletni",
+   "Ir bijusi uz visiem Rammstein koncertiem Latvijā"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Ir izlekusi ar izpletni"
+ },
+ {
+  "t": "12. Kurš fakts nav patiess par Andreju?",
+  "o": [
+   "1988. gada Baltijas čempions trases automodelismā TB2 klasē",
+   "Personīgais tāllekšanas rekords ar mammas motociklu MINSKa ir 18 metri",
+   "Satiekot bijušo Igaunijas prezidentu Tomasu Hendriku Ilvesu, vienīgais jautājums, ko pajautāja - \"Are you president?\""
+  ],
+  "c": 0,
+  "e": "Nepatiess fakts: 1988. gada Baltijas čempions trases automodelismā TB2 klasē"
+ },
+ {
+  "t": "13. Kurš fakts nav patiess par Gunitu?",
+  "o": [
+   "Gunitai ir 2 bakalaura grādi",
+   "Gunitai ir 4 brāļi un 2 māsas",
+   "Ir strādājusi skaistumkopšanas sfērā"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Gunitai ir 4 brāļi un 2 māsas"
+ },
+ {
+  "t": "14. Kurš fakts nav patiess par Aigu Ansfeldi?",
+  "o": [
+   "Aigas sarakstītie teksti skan igauņu radio stacijās",
+   "Mājās ir bijušas 3 vistas",
+   "Bijusi vainīga Bez Tabu sižeta tapšanā"
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Mājās ir bijušas 3 vistas"
+ },
+ {
+  "t": "15. Kurš fakts nav patiess par Jurģi?",
+  "o": [
+   "Mani neuzņēma 1. klasē, jo es neatbildu vajadzīgajam līmenim.",
+   "Bērnībā es gāju baleta skolā.",
+   "Skolas laikā Francijas krastos okeānā mani izglāba glābēji, jo sākās paisums un es netiku prom no aplūstošas salas."
+  ],
+  "c": 1,
+  "e": "Nepatiess fakts: Bērnībā es gāju baleta skolā"
+ }
+];
+
+const LIMIT = 15000;   // time to answer, ms
+const READY = 3000;    // "get ready" pause before answers open, ms
+const DRUM = 2200;     // drumroll before the answer is revealed, ms
+const PEER_PREFIX = 'kk-viktorina-';
+const AV = ['🦊','🐼','🐸','🦁','🐯','🐨','🐵','🐙','🦄','🐧','🦉','🐝','🐢','🦋','🐳','🦀','🐞','🦩','🦔','🐷'];
+const SHAPES = [
+  '<svg class="shape" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 22 20H2z"/></svg>',
+  '<svg class="shape" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 22 12 12 22 2 12z"/></svg>',
+  '<svg class="shape" viewBox="0 0 24 24"><circle fill="currentColor" cx="12" cy="12" r="10"/></svg>'
+];
+
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const rand = n => Array.from({length:n}, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
+const fmtPts = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const secs = ms => (ms/1000).toFixed(1).replace('.', ',') + ' s';
+const avHtml = (a, cls='') => `<span class="av ${cls}">${esc(a)}</span>`;
+
+const params = new URLSearchParams(location.search);
+const gameCode = (params.get('g') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const isHost = !gameCode;
+
+function whenPeer(cb){
+  const t0 = Date.now();
+  (function wait(){
+    if (window.Peer) return cb();
+    if (Date.now() - t0 > 15000) {
+      const m = document.getElementById('bootmsg');
+      if (m) m.textContent = 'Neizdevās ielādēt savienojuma bibliotēku. Pārbaudi internetu un pārlādē lapu.';
+      return;
+    }
+    setTimeout(wait, 100);
+  })();
+}
+
+/* ======================= SOUND (synthesized, no files) ======================= */
+const Snd = (() => {
+  let ac = null, master = null, musicBus = null, noiseBuf = null, music = null;
+  let muted = !!store.get('kk-mute');
+  function ctx(){
+    if (!ac) {
+      const A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return null;
+      ac = new A();
+      const comp = ac.createDynamicsCompressor();
+      master = ac.createGain(); master.gain.value = muted ? 0 : 0.8;
+      master.connect(comp); comp.connect(ac.destination);
+      musicBus = ac.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+      const x = noiseBuf.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(f, t, d, o = {}){
+    const {type = 'sine', vol = .3, attack = .01, slide = null, dest = master, lp = null} = o;
+    const osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(f, t);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    let node = osc;
+    if (lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; osc.connect(fl); node = fl; }
+    node.connect(g); g.connect(dest); osc.start(t); osc.stop(t + d + .05);
+  }
+  function noise(t, d, o = {}){
+    const {vol = .3, freq = 1000, q = .8, type = 'bandpass', dest = master, sweep = null} = o;
+    const s = ac.createBufferSource(); s.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + d);
+    const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 1.5); s.stop(t + d + .02);
+  }
+  const kick = (t, vol = .6, dest = master) => tone(140, t, .32, {slide: 42, vol, dest});
+  const crash = (t, vol = .35) => { noise(t, 1.6, {type: 'highpass', freq: 4500, vol}); noise(t, .5, {freq: 900, vol: vol * .6}); };
+  const ok = () => !muted && ctx();
+
+  /* suspense loop while answering: pulsing minor bass, heartbeat kick, ticking hats, tense pad */
+  const BASS = [55, 55, 110, 55, 58.27, 58.27, 116.5, 58.27];
+  function startMusic(){
+    if (!ok() || music) return;
+    const bpm = 128, step = 60 / bpm / 2;
+    musicBus.gain.cancelScheduledValues(ac.currentTime);
+    musicBus.gain.setValueAtTime(0.0001, ac.currentTime); musicBus.gain.exponentialRampToValueAtTime(1, ac.currentTime + .4);
+    music = {next: ac.currentTime + .05, i: 0, intense: false};
+    music.timer = setInterval(() => {
+      while (music && music.next < ac.currentTime + .15) {
+        const t = music.next, i = music.i;
+        tone(BASS[i % 8], t, step * .9, {type: 'sawtooth', vol: .16, lp: 420, dest: musicBus});
+        if (i % 2 === 0) kick(t, music.intense ? .55 : .4, musicBus);
+        else noise(t, .04, {type: 'highpass', freq: 7000, vol: .07, dest: musicBus});
+        if (i % 16 === 0) { tone(220, t, step * 16, {type: 'triangle', vol: .035, attack: .6, dest: musicBus}); tone(233.1, t, step * 16, {type: 'triangle', vol: .03, attack: .6, dest: musicBus}); }
+        if (music.intense) tone(i % 2 ? 698.5 : 659.3, t, step * .7, {type: 'square', vol: .035, lp: 2500, dest: musicBus});
+        music.next += step; music.i++;
+      }
+    }, 40);
+  }
+  function stopMusic(){
+    if (!music) return;
+    clearInterval(music.timer); music = null;
+    if (ac) { musicBus.gain.cancelScheduledValues(ac.currentTime); musicBus.gain.setValueAtTime(musicBus.gain.value || .0001, ac.currentTime); musicBus.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + .25); }
+  }
+  return {
+    unlock(){ if (!muted) ctx(); },
+    get muted(){ return muted; },
+    toggle(){ muted = !muted; store.set('kk-mute', muted); if (ac) master.gain.value = muted ? 0 : .8; if (muted) stopMusic(); else ctx(); return muted; },
+    startMusic, stopMusic,
+    intense(){ if (music) music.intense = true; },
+    pop(){ if (!ok()) return; const t = ac.currentTime; tone(520, t, .14, {type: 'triangle', slide: 1040, vol: .25}); tone(1560, t + .07, .1, {vol: .08}); },
+    tick(last){ if (!ok()) return; const t = ac.currentTime; noise(t, .035, {type: 'highpass', freq: 3500, vol: .25}); tone(last ? 1320 : 990, t, .07, {type: 'square', vol: .06, lp: 3000}); },
+    drumroll(sec){
+      if (!ok()) return;
+      const t0 = ac.currentTime;
+      for (let x = 0; x < sec; ) {
+        const p = x / sec;
+        noise(t0 + x, .07, {freq: 1700, q: .6, vol: .08 + .3 * p});
+        x += .055 - .02 * p;
+      }
+      tone(65, t0, sec, {type: 'triangle', vol: .12, attack: sec * .9});
+    },
+    tada(){
+      if (!ok()) return; const t = ac.currentTime;
+      crash(t); kick(t, .7);
+      [523.3, 659.3, 784, 1046.5].forEach((f, i) => { tone(f, t + i * .09, .9, {type: 'triangle', vol: .2}); tone(f, t + i * .09, .5, {type: 'square', vol: .05, lp: 3000}); });
+      [523.3, 659.3, 784].forEach(f => tone(f, t + .4, 1.4, {type: 'sawtooth', vol: .05, lp: 1800, attack: .05}));
+    },
+    sad(){
+      if (!ok()) return; const t = ac.currentTime;
+      [392, 370, 349.2, 329.6].forEach((f, i) => tone(f, t + i * .42, i === 3 ? 1.3 : .4, {type: 'sawtooth', vol: .16, lp: 900, slide: i === 3 ? 300 : null, attack: .04}));
+    },
+    blip(i){ if (!ok()) return; tone(660 + i * 55, ac.currentTime, .09, {vol: .1}); },
+    whoosh(){ if (!ok()) return; noise(ac.currentTime, .5, {freq: 400, sweep: 3500, q: 1.5, vol: .25}); },
+    hit(n){ if (!ok()) return; const t = ac.currentTime; kick(t, .8); crash(t, .3); tone(n === 3 ? 392 : 523.3, t, .7, {type: 'triangle', vol: .2}); tone(n === 3 ? 493.9 : 659.3, t, .7, {type: 'triangle', vol: .15}); },
+    fanfare(){
+      if (!ok()) return; const t = ac.currentTime;
+      kick(t, .9); crash(t, .45);
+      const brass = (f, s, d, v = .13) => { tone(f, t + s, d, {type: 'sawtooth', vol: v, lp: 2200, attack: .03}); tone(f * 2, t + s, d, {type: 'square', vol: v * .25, lp: 3000, attack: .03}); };
+      brass(392, 0, .18); brass(392, .2, .18); brass(392, .4, .18); brass(523.3, .6, .55);
+      brass(466.2, 1.2, .35); brass(523.3, 1.6, .25); brass(587.3, 1.9, .25);
+      [523.3, 659.3, 784, 1046.5].forEach(f => brass(f, 2.2, 2.2, .1));
+      kick(t + 2.2, .9); crash(t + 2.2, .5);
+    },
+    whistle(){ if (!ok()) return; tone(500 + Math.random() * 300, ac.currentTime, .7, {slide: 1600 + Math.random() * 600, vol: .035}); },
+    boom(){
+      if (!ok()) return; const t = ac.currentTime;
+      noise(t, .9, {type: 'lowpass', freq: 380, vol: .55}); kick(t, .5);
+      for (let i = 0; i < 14; i++) noise(t + .15 + Math.random() * .7, .03, {type: 'highpass', freq: 5000, vol: .08 + Math.random() * .1});
+    }
+  };
+})();
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => Snd.unlock(), {once: true}));
+
+/* ======================= FIREWORKS ======================= */
+const FX = (() => {
+  let cv, cx, parts = [], rockets = [], until = 0, raf = 0, sound = false, nextLaunch = 0, last = 0;
+  const cols = ['#c8f169', '#ff5a5f', '#2ea8ff', '#ffc21a', '#fff6f0', '#ff8ad8'];
+  function resize(){ const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; cx.setTransform(d, 0, 0, d, 0, 0); }
+  function start(ms, withSound){
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    sound = withSound; until = performance.now() + ms; nextLaunch = 0;
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50';
+      document.body.appendChild(cv); cx = cv.getContext('2d');
+      addEventListener('resize', resize);
+    }
+    resize();
+    for (let i = 0; i < 3; i++) setTimeout(launch, i * 200);
+    nextLaunch = performance.now() + 900;
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+  function launch(){
+    const w = innerWidth, h = innerHeight;
+    rockets.push({x: w * (.12 + Math.random() * .76), y: h, vx: (Math.random() - .5) * 2, vy: -(h * .016 + Math.random() * h * .004), ty: h * (.12 + Math.random() * .35), c: cols[Math.random() * cols.length | 0]});
+    if (sound) Snd.whistle();
+  }
+  function burst(r){
+    const n = 70 + Math.random() * 50 | 0, sp = 2.2 + Math.random() * 3;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * 2 * i / n, v = sp * (.55 + Math.random() * .6);
+      parts.push({x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c: Math.random() < .2 ? '#fff6f0' : r.c, d: .009 + Math.random() * .012});
+    }
+    if (sound) Snd.boom();
+  }
+  function loop(t){
+    raf = 0;
+    const dt = Math.min(3, (t - (last || t)) / 16.67); last = t;
+    if (t < until && t > nextLaunch) { launch(); if (Math.random() < .35) launch(); nextLaunch = t + 450 + Math.random() * 700; }
+    const w = innerWidth, h = innerHeight;
+    cx.globalCompositeOperation = 'destination-out'; cx.fillStyle = 'rgba(0,0,0,.22)'; cx.fillRect(0, 0, w, h);
+    cx.globalCompositeOperation = 'lighter';
+    rockets = rockets.filter(r => {
+      r.x += r.vx * dt; r.y += r.vy * dt; r.vy += .12 * dt;
+      cx.fillStyle = r.c; cx.fillRect(r.x - 1.5, r.y - 4, 3, 8);
+      if (r.y <= r.ty || r.vy >= 0) { burst(r); return false; }
+      return true;
+    });
+    parts = parts.filter(p => {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .05 * dt; p.vx *= Math.pow(.985, dt); p.vy *= Math.pow(.985, dt); p.life -= p.d * dt;
+      if (p.life <= 0) return false;
+      cx.globalAlpha = p.life; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, 2.3, 0, 7); cx.fill();
+      return true;
+    });
+    cx.globalAlpha = 1;
+    if (t < until || rockets.length || parts.length) raf = requestAnimationFrame(loop);
+    else { cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, w, h); last = 0; }
+  }
+  return {start, stop(){ until = 0; }};
+})();
+
+function ranking(players){
+  const arr = Object.entries(players).map(([id,p]) => ({id, name:p.name, av:p.av, score:p.score}));
+  arr.sort((a,b) => b.score - a.score || a.name.localeCompare(b.name, 'lv'));
+  let rank = 0, last = null;
+  arr.forEach((p,i) => { if (p.score !== last) { rank = i + 1; last = p.score; } p.rank = rank; });
+  return arr;
+}
+
+/* ======================= HOST ======================= */
+function host(){
+  let G = store.get('kk-host');
+  if (!G || !G.code || !G.players) G = fresh();
+  function fresh(){ return {code: rand(5), phase:'lobby', qi:-1, t0:0, players:{}, prev:{}, step:0}; }
+  const save = () => store.set('kk-host', G);
+  if (G.phase === 'q' || G.phase === 'drum') G.phase = 'rev';   // page was reloaded mid-question
+  save();
+
+  const conns = new Map();   // DataConnection -> player id or null
+  let peer = null, status = 'Savienojas…', tries = 0, podTimer = null;
+  const joinUrl = () => location.href.split(/[?#]/)[0] + '?g=' + G.code;
+  const online = () => new Set([...conns.values()].filter(Boolean));
+
+  function startPeer(){
+    peer = new Peer(PEER_PREFIX + G.code, {debug: 0});
+    peer.on('open', () => { status = ''; tries = 0; draw(true); });
+    peer.on('connection', c => {
+      conns.set(c, null);
+      c.on('data', d => onMsg(c, d));
+      c.on('close', () => { conns.delete(c); draw(); });
+      c.on('error', () => { conns.delete(c); draw(); });
+    });
+    peer.on('disconnected', () => { status = 'Savienojums pārtrūka — atjauno…'; draw(); setTimeout(() => { try { peer.reconnect(); } catch(e){} }, 1000); });
+    peer.on('error', err => {
+      if (err.type === 'unavailable-id' && tries++ < 20) {
+        status = 'Gaida, kamēr atbrīvojas spēles kods…';
+        draw(); try { peer.destroy(); } catch(e){}
+        setTimeout(startPeer, 3000);
+      } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+        status = 'Nav savienojuma ar serveri — mēģina vēlreiz…'; draw();
+      }
+    });
+  }
+
+  function onMsg(c, d){
+    if (!d || typeof d !== 'object') return;
+    const pid = typeof d.pid === 'string' ? d.pid.slice(0, 40) : null;
+    if (d.t === 'hello' && pid) {
+      if (G.players[pid]) conns.set(c, pid);
+      send(c); draw();
+    } else if (d.t === 'join' && pid) {
+      const name = String(d.name || '').trim().slice(0, 20);
+      const av = AV.includes(d.av) ? d.av : AV[0];
+      if (!name) return;
+      const p = G.players[pid];
+      if (p) { p.name = name; p.av = av; }
+      else { G.players[pid] = {name, av, score: 0, ans: {}}; Snd.pop(); }
+      conns.set(c, pid); save(); broadcast(); draw(true);
+    } else if (d.t === 'ans') {
+      const id = conns.get(c), p = id && G.players[id];
+      if (!p || G.phase !== 'q' || d.q !== G.qi || p.ans[G.qi]) return;
+      const choice = d.c | 0;
+      if (choice < 0 || choice >= Q[G.qi].o.length) return;
+      const hostMs = Date.now() - (G.t0 + READY);
+      if (hostMs < -300 || hostMs > LIMIT + 1500) return;
+      let ms = Number(d.ms);
+      if (!isFinite(ms) || ms < 0) ms = hostMs;
+      ms = Math.min(ms, Math.max(0, hostMs), LIMIT);
+      const ok = choice === Q[G.qi].c;
+      const pts = ok ? Math.round(1000 - 500 * ms / LIMIT) : 0;
+      p.ans[G.qi] = {c: choice, ms, ok, pts};
+      p.score += pts;
+      save();
+      const on = online();
+      const all = [...on].every(id => G.players[id] && G.players[id].ans[G.qi]);
+      if (all && on.size) reveal(); else { broadcast(); updateCount(); }
+    }
+  }
+
+  function stateFor(pid){
+    const s = {t:'state', phase: G.phase, qi: G.qi, n: Q.length, step: G.step, code: G.code};
+    const now = Date.now();
+    if (G.phase === 'q') {
+      s.ready = Math.max(0, G.t0 + READY - now);
+      s.left = Math.max(0, G.t0 + READY + LIMIT - now);
+      s.q = {t: Q[G.qi].t, o: Q[G.qi].o};
+    }
+    if (G.phase === 'rev') { s.q = {t: Q[G.qi].t, o: Q[G.qi].o}; s.c = Q[G.qi].c; s.e = Q[G.qi].e; }
+    const p = pid && G.players[pid];
+    if (p) {
+      s.me = {name: p.name, av: p.av};
+      const showRank = G.phase === 'rev' || (G.phase === 'end' && G.step >= 3);
+      if (showRank) {
+        const r = ranking(G.players);
+        const mine = r.find(x => x.id === pid);
+        s.me.score = p.score; s.me.rank = mine.rank; s.me.of = r.length;
+        s.top = r.slice(0, 5).map(x => ({name: x.name, av: x.av, score: x.score, rank: x.rank, me: x.id === pid}));
+      }
+      if (G.phase === 'q' || G.phase === 'rev') {
+        const a = p.ans[G.qi];
+        s.me.a = a ? (G.phase === 'rev' ? a : {c: a.c}) : null;
+      }
+    }
+    return s;
+  }
+  function send(c){ try { if (c.open) c.send(stateFor(conns.get(c))); } catch(e){} }
+  function broadcast(){ for (const c of conns.keys()) send(c); }
+
+  function startQ(i){
+    G.prev = Object.fromEntries(ranking(G.players).map(x => [x.id, x.rank]));
+    G.qi = i; G.phase = 'q'; G.t0 = Date.now(); save(); broadcast(); draw(true);
+  }
+  function reveal(){
+    if (G.phase !== 'q') return;
+    G.phase = 'drum'; save(); broadcast(); draw(true);
+    Snd.stopMusic(); Snd.drumroll(DRUM / 1000);
+    setTimeout(showRev, DRUM);
+  }
+  function showRev(){
+    if (G.phase !== 'drum') return;
+    G.phase = 'rev'; save(); broadcast(); draw(true);
+    const anyRight = Object.values(G.players).some(p => p.ans[G.qi] && p.ans[G.qi].ok);
+    if (anyRight) Snd.tada(); else Snd.sad();
+    setTimeout(() => Snd.whoosh(), 250);
+    const n = Math.min(12, Object.keys(G.players).length);
+    for (let i = 0; i < n; i++) setTimeout(() => Snd.blip(i), 300 + i * 70);
+  }
+  function next(){
+    if (G.phase === 'lobby') return startQ(0);
+    if (G.phase === 'q') return reveal();
+    if (G.phase === 'rev') {
+      if (G.qi < Q.length - 1) return startQ(G.qi + 1);
+      G.phase = 'end'; G.step = 0; save(); broadcast(); draw(true); podium();
+    } else if (G.phase === 'end' && G.step < 3) { clearTimeout(podTimer); setStep(G.step + 1); }
+  }
+  function setStep(n){
+    G.step = n; save(); broadcast(); draw(true);
+    if (n === 3) { Snd.fanfare(); FX.start(16000, true); }
+    else Snd.hit(n === 1 ? 3 : 2);
+    podium();
+  }
+  function podium(){
+    clearTimeout(podTimer);
+    if (G.phase !== 'end' || G.step >= 3) return;
+    const roll = [1.6, 2.2, 3.2][G.step], gap = [400, 1600, 2000][G.step], s = G.step;
+    podTimer = setTimeout(() => {
+      if (G.phase !== 'end' || G.step !== s) return;
+      Snd.drumroll(roll);
+      podTimer = setTimeout(() => setStep(s + 1), roll * 1000);
+    }, gap);
+  }
+  function newGame(){
+    if (!confirmBox()) return;
+    clearTimeout(podTimer);
+    for (const c of conns.keys()) { try { c.close(); } catch(e){} }
+    conns.clear();
+    try { peer.destroy(); } catch(e){}
+    G = fresh(); save(); status = 'Savienojas…'; FX.stop(); Snd.stopMusic(); draw(true); startPeer();
+  }
+  let confirmArmed = 0;
+  function confirmBox(){
+    if (Date.now() - confirmArmed < 4000) return true;
+    confirmArmed = Date.now();
+    const b = document.getElementById('newgame');
+    if (b) b.textContent = 'Spied vēlreiz, lai dzēstu rezultātus';
+    return false;
+  }
+
+  /* ---- drawing ---- */
+  let lastKey = '';
+  function draw(force){
+    const key = G.phase + ':' + G.qi + ':' + G.step + ':' + status + ':' + (G.phase === 'lobby' ? Object.keys(G.players).length + '/' + online().size : '');
+    if (!force && key === lastKey) { updateCount(); return; }
+    lastKey = key;
+    const top = `<div class="Htop"><h1>Kultūru <span>kokteilis</span></h1><span style="display:flex;gap:14px;align-items:center">${status ? `<span class="mute">${esc(status)}</span>` : ''}<button class="ghost" id="snd" aria-pressed="${!Snd.muted}">${Snd.muted ? 'Skaņa: izslēgta' : 'Skaņa: ieslēgta'}</button></span></div>`;
+    let body = '';
+    if (G.phase === 'lobby') body = lobbyView();
+    else if (G.phase === 'q') body = qView();
+    else if (G.phase === 'drum') body = drumView();
+    else if (G.phase === 'rev') body = revView();
+    else body = endView();
+    app.innerHTML = `<section class="H">${top}${body}</section>`;
+    window.scrollTo(0, 0);
+    const nb = document.getElementById('next'); if (nb) nb.onclick = next;
+    const ng = document.getElementById('newgame'); if (ng) ng.onclick = newGame;
+    const sb = document.getElementById('snd'); if (sb) sb.onclick = () => { const m = Snd.toggle(); sb.textContent = m ? 'Skaņa: izslēgta' : 'Skaņa: ieslēgta'; sb.setAttribute('aria-pressed', !m); if (!m && G.phase === 'q' && Date.now() > G.t0 + READY) Snd.startMusic(); };
+    if (G.phase === 'lobby') drawQr();
+    updateCount();
+  }
+  function drawQr(){
+    const el = document.getElementById('qr');
+    if (!el) return;
+    if (!window.qrcode) { el.innerHTML = '<p style="color:#2a0612">QR kods nav ielādējies — izmanto adresi zemāk.</p>'; return; }
+    const q = qrcode(0, 'M'); q.addData(joinUrl()); q.make();
+    el.innerHTML = q.createSvgTag({cellSize: 8, margin: 1, scalable: true});
+  }
+  function lobbyView(){
+    const on = online();
+    const list = Object.entries(G.players);
+    const fileWarn = location.protocol === 'file:' ? '<p class="warn">Lapa atvērta kā fails no datora. Telefoni varēs pieslēgties tikai tad, ja šo lapu atvērsi no interneta adreses (piemēram, GitHub Pages).</p>' : '';
+    return `<div class="lobby">
+      <div class="joinbox">
+        <h2>Skenē un pievienojies!</h2>
+        <div class="qr" id="qr"></div>
+        <div class="url">${esc(joinUrl())}</div>
+        <div><span class="mute">Spēles kods</span><div class="code">${esc(G.code.toUpperCase())}</div></div>
+      </div>
+      <div class="people">
+        ${fileWarn}
+        <h2>Dalībnieki: ${list.length}</h2>
+        <div class="grid">${list.length ? list.map(([id,p]) => `<span class="chip ${on.has(id) ? '' : 'off'}">${avHtml(p.av)}${esc(p.name)}</span>`).join('') : '<p class="mute" style="font-size:22px">Gaidām pirmo dalībnieku…</p>'}</div>
+        <div style="flex:1"></div>
+        <p class="mute">${Q.length} jautājumi · ${LIMIT/1000} sekundes katram · ātrāka pareiza atbilde dod vairāk punktu</p>
+        <div class="foot">${list.length ? '<button class="ghost" id="newgame">Notīrīt dalībniekus</button>' : ''}<button class="btn" id="next" ${list.length ? '' : 'disabled'}>Sākt viktorīnu</button></div>
+      </div>
+    </div>`;
+  }
+  function optsHtml(q, counts, correct){
+    return `<div class="opts">${q.o.map((o,i) => `<div class="opt opt${i} ${correct == null ? '' : (i === correct ? 'win' : 'dim')}">${SHAPES[i]}<span>${esc(o)}</span>${counts ? `<span class="n">${counts[i]}</span>` : ''}</div>`).join('')}</div>`;
+  }
+  function qView(){
+    const q = Q[G.qi];
+    return `<div class="qhead"><span class="qnum">Jautājums ${G.qi + 1} no ${Q.length}</span><span id="tm"></span></div>
+      <div class="ready" id="readyBox"><h2 class="qtext">${esc(q.t)}</h2><div class="bar"><i id="rbar"></i></div></div>
+      <div id="ansBox" style="display:none;flex:1;flex-direction:column;gap:clamp(14px,2vw,28px)">
+        <h2 class="qtext">${esc(q.t)}</h2>
+        <p class="count"><b id="cnt">0</b> no <span id="cntOf">0</span> atbildējuši</p>
+        <div style="flex:1"></div>
+        ${optsHtml(q)}
+      </div>
+      <div class="foot"><button class="ghost" id="next">Beigt jautājumu</button></div>`;
+  }
+  function drumView(){
+    const q = Q[G.qi];
+    return `<div class="qhead"><span class="qnum">Jautājums ${G.qi + 1} no ${Q.length}</span><span class="timer drumt">?</span></div>
+      <h2 class="qtext">${esc(q.t)}</h2>
+      <p class="count drumtx">Un pareizā atbilde ir…</p>
+      <div style="flex:1"></div>
+      <div class="opts shake">${q.o.map((o,i) => `<div class="opt opt${i}" style="animation-delay:${i * 120}ms">${SHAPES[i]}<span>${esc(o)}</span></div>`).join('')}</div>`;
+  }
+  function updateCount(){
+    const c = document.getElementById('cnt'); if (!c) return;
+    const on = online(); const ids = new Set([...on, ...Object.keys(G.players).filter(id => G.players[id].ans[G.qi])]);
+    c.textContent = [...ids].filter(id => G.players[id] && G.players[id].ans[G.qi]).length;
+    document.getElementById('cntOf').textContent = ids.size;
+  }
+  function revView(){
+    const q = Q[G.qi];
+    const counts = q.o.map((_,i) => Object.values(G.players).filter(p => p.ans[G.qi] && p.ans[G.qi].c === i).length);
+    const right = Object.values(G.players).filter(p => p.ans[G.qi] && p.ans[G.qi].ok).sort((a,b) => a.ans[G.qi].ms - b.ans[G.qi].ms);
+    const r = ranking(G.players);
+    const last = G.qi === Q.length - 1;
+    return `<div class="qhead"><span class="qnum">Jautājums ${G.qi + 1} no ${Q.length}</span></div>
+    <div class="rev">
+      <div style="display:flex;flex-direction:column;gap:clamp(12px,1.6vw,24px)">
+        <h2 class="qtext">${esc(q.t)}</h2>
+        ${optsHtml(q, counts, q.c)}
+        ${q.e ? `<p class="expl">${esc(q.e)}</p>` : ''}
+        <div class="panel"><h3>Pareizi atbildēja: ${right.length}</h3>
+          ${right.length ? right.slice(0, 6).map((p,i) => `<div class="row" style="animation-delay:${i * 90}ms">${avHtml(p.av)}<span class="nm">${esc(p.name)}</span><span class="tm">${secs(p.ans[G.qi].ms)}</span><span class="plus">+${fmtPts(p.ans[G.qi].pts)}</span></div>`).join('') + (right.length > 6 ? `<p class="mute">un vēl ${right.length - 6}</p>` : '') : '<p class="mute">Šoreiz neviens neuzminēja!</p>'}
+        </div>
+      </div>
+      <div class="panel"><h3>Kopvērtējums</h3>
+        ${r.slice(0, 12).map((p,i) => { const pr = G.qi > 0 ? G.prev[p.id] : 0; const mv = pr ? pr - p.rank : 0;
+          return `<div class="row" style="animation-delay:${300 + i * 70}ms"><span class="pl">${p.rank}.</span>${avHtml(p.av)}<span class="nm">${esc(p.name)}</span>${mv > 0 ? `<span class="up">▲${mv}</span>` : mv < 0 ? `<span class="down">▼${-mv}</span>` : ''}<span class="pts">${fmtPts(p.score)}</span></div>`; }).join('')}
+        ${r.length > 12 ? `<p class="mute">un vēl ${r.length - 12} dalībnieki</p>` : ''}
+        <div style="flex:1"></div>
+        <div class="foot"><button class="btn" id="next">${last ? 'Uz rezultātiem' : 'Nākamais jautājums'}</button></div>
+      </div>
+    </div>`;
+  }
+  function endView(){
+    const r = ranking(G.players);
+    const at = n => r.filter(p => p.rank === n);
+    const stand = (n, cls) => {
+      const ps = at(n);
+      const shown = (n === 3 && G.step >= 1) || (n === 2 && G.step >= 2) || (n === 1 && G.step >= 3);
+      return `<div class="stand ${cls} ${shown ? 'show' : ''}"><div class="who">${ps.length ? ps.map(p => `${avHtml(p.av)}<b>${esc(p.name)}</b><span>${fmtPts(p.score)} punkti</span>`).join('') : '<span>—</span>'}</div><div class="block">${n}</div></div>`;
+    };
+    const rest = r.filter(p => p.rank > 3);
+    return `<div class="pod">
+      <h2>${G.step >= 3 ? 'Apsveicam uzvarētājus!' : 'Un uzvarētāji ir…'}</h2>
+      <div class="stands">${stand(2, 'p2')}${stand(1, 'p1')}${stand(3, 'p3')}</div>
+      ${G.step >= 3 && rest.length ? `<div class="rest">${rest.map(p => `<div class="row"><span class="pl">${p.rank}.</span>${avHtml(p.av)}<span>${esc(p.name)}</span><span class="pts mute">${fmtPts(p.score)}</span></div>`).join('')}</div>` : ''}
+      <div class="foot" style="width:100%">${G.step < 3 ? '<button class="ghost" id="next">Rādīt nākamo</button>' : '<button class="ghost" id="newgame">Jauna spēle</button>'}</div>
+    </div>`;
+  }
+
+  /* ---- clock ---- */
+  let lastSync = 0, musicQi = -1, lastSec = -1;
+  function frame(){
+    if (G.phase === 'q') {
+      const now = Date.now(), rLeft = G.t0 + READY - now, left = G.t0 + READY + LIMIT - now;
+      const rb = document.getElementById('readyBox'), ab = document.getElementById('ansBox'), tm = document.getElementById('tm');
+      if (rb && ab) {
+        if (rLeft > 0) { rb.style.display = 'flex'; ab.style.display = 'none'; const b = document.getElementById('rbar'); if (b) b.style.transform = `scaleX(${rLeft / READY})`; if (tm) tm.innerHTML = ''; }
+        else {
+          rb.style.display = 'none'; ab.style.display = 'flex';
+          const s = Math.max(0, Math.ceil(left / 1000));
+          if (tm) tm.innerHTML = `<span class="timer ${s <= 5 ? 'low' : ''}">${s}</span>`;
+          if (musicQi !== G.qi) { musicQi = G.qi; Snd.startMusic(); }
+          if (s !== lastSec) { lastSec = s; if (s <= 5 && s > 0) { Snd.tick(s <= 3); Snd.intense(); } }
+        }
+      }
+      if (left <= 0) reveal();
+      if (now - lastSync > 1000) { lastSync = now; broadcast(); }
+    }
+    requestAnimationFrame(frame);
+  }
+  // keep ticking even when the tab is in the background
+  setInterval(() => { if (G.phase === 'q' && Date.now() >= G.t0 + READY + LIMIT) reveal(); }, 500);
+  document.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') && !e.target.closest('input')) {
+      const b = document.getElementById('next'); if (b && !b.disabled) { e.preventDefault(); next(); }
+    }
+  });
+
+  draw(true);
+  if (G.phase === 'end') podium();
+  whenPeer(() => { startPeer(); requestAnimationFrame(frame); });
+}
+
+/* ======================= PLAYER ======================= */
+function player(){
+  let pid = store.get('kk-pid');
+  if (!pid) { pid = rand(12); store.set('kk-pid', pid); }
+  const prof = store.get('kk-profile') || {name: '', av: AV[Math.floor(Math.random() * AV.length)]};
+  let peer = null, conn = null, S = null, joined = false, conState = 'conn', editing = false;
+  let local = {qi: -1, readyAt: 0, endAt: 0, pick: null}, fxDone = false;
+  document.getElementById('credit').style.display = 'none';
+
+  function connect(){
+    if (!peer || peer.destroyed) {
+      peer = new Peer({debug: 0});
+      peer.on('open', open);
+      peer.on('disconnected', () => setTimeout(() => { try { peer.reconnect(); } catch(e){} }, 1000));
+      peer.on('error', err => {
+        if (err.type === 'peer-unavailable') { conState = 'missing'; draw(true); setTimeout(open, 3000); }
+        else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') { conState = 'conn'; draw(true); }
+      });
+    } else if (peer.open) open();
+  }
+  function open(){
+    if (conn && conn.open) return;
+    try { if (conn) conn.close(); } catch(e){}
+    conn = peer.connect(PEER_PREFIX + gameCode, {reliable: true});
+    conn.on('open', () => { conState = 'ok'; conn.send({t: 'hello', pid}); });
+    conn.on('data', onState);
+    conn.on('close', () => { conState = 'lost'; draw(true); setTimeout(open, 2000); });
+  }
+  function onState(s){
+    if (!s || s.t !== 'state') return;
+    S = s;
+    joined = !!s.me;
+    if (s.phase === 'q' && s.qi !== local.qi) {
+      const now = Date.now();
+      local = {qi: s.qi, readyAt: now + s.ready, endAt: now + s.left, pick: s.me && s.me.a ? s.me.a.c : null};
+    }
+    draw();
+  }
+
+  let lastKey = '';
+  function draw(force){
+    const s = S;
+    const key = [conState, joined, editing, s && s.phase, s && s.qi, s && s.step, local.pick, s && s.me && s.me.a ? 'a' : ''].join('|');
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    let h = '';
+    if (conState === 'missing') h = center('🔎', 'Spēle nav atrasta', 'Pārliecinies, ka vadītāja ekrāns ir atvērts. Mēģinām vēlreiz…');
+    else if (!s) h = center('⏳', 'Savienojas…', conState === 'lost' ? 'Savienojums pārtrūka, atjaunojam…' : 'Mirklīti');
+    else if (!joined || editing) h = joinView();
+    else h = topBar() + phaseView();
+    app.innerHTML = `<section class="P">${h}</section>`;
+    bind();
+  }
+  const center = (icon, title, sub) => `<div class="center"><div class="big">${icon}</div><h2>${esc(title)}</h2><p class="mute">${esc(sub)}</p></div>`;
+  function topBar(){
+    const m = S.me;
+    return `<div class="Ptop">${avHtml(m.av)}<span class="nm">${esc(m.name)}</span>${m.score != null ? `<span class="sc">${fmtPts(m.score)}</span>` : ''}</div>`;
+  }
+  function joinView(){
+    return `<form id="jf" class="center" style="align-items:stretch;text-align:left;justify-content:flex-start">
+      <h2 style="text-align:center">Kultūru kokteilis</h2>
+      <div><label for="nm">Tavs vārds</label><input type="text" id="nm" maxlength="20" autocomplete="nickname" value="${esc(prof.name)}" placeholder="Piemēram, Anna"></div>
+      <div><label>Izvēlies avataru</label><div class="avs">${AV.map(a => `<button type="button" data-av="${esc(a)}" aria-pressed="${a === prof.av}">${esc(a)}</button>`).join('')}</div></div>
+      <button class="btn" type="submit" id="go">Pievienoties</button>
+      <p class="credit">Made by Jurģis Ansfelds · jurgis.ansfelds@gmail.com</p>
+    </form>`;
+  }
+  function phaseView(){
+    const s = S;
+    if (s.phase === 'lobby') return center(s.me.av, 'Tu esi spēlē!', 'Skaties uz lielo ekrānu — drīz sāksim.') + '<button class="ghost" id="edit">Mainīt vārdu vai avataru</button>';
+    if (s.phase === 'q') {
+      const head = `<p class="mute" style="text-align:center;margin:0">Jautājums ${s.qi + 1} no ${s.n}</p><div class="bar"><i id="pbar"></i></div><p class="pq">${esc(s.q.t)}</p>`;
+      if (local.pick == null && s.me.a) local.pick = s.me.a.c;
+      const locked = local.pick != null;
+      return head + `<div class="pbtns ${locked ? 'locked' : ''}" id="btns">${s.q.o.map((o,i) => `<button class="opt${i} ${local.pick === i ? 'picked' : ''}" data-c="${i}" ${locked ? 'disabled' : ''}>${SHAPES[i]}<span>${esc(o)}</span></button>`).join('')}</div>` +
+        `<p class="mute" id="pmsg" style="text-align:center;margin:0">${locked ? 'Atbilde nosūtīta! Gaidām pārējos…' : ''}</p>`;
+    }
+    if (s.phase === 'drum') return center('🥁', 'Un pareizā atbilde ir…', 'Skaties uz lielo ekrānu!');
+    if (s.phase === 'rev') {
+      const a = s.me.a;
+      const res = a ? (a.ok ? `<div class="result ok"><h2>Pareizi!</h2><span class="gain">+${fmtPts(a.pts)}</span><span>${secs(a.ms)}</span></div>` : `<div class="result no"><h2>Nepareizi</h2><span class="gain">+0</span></div>`) : `<div class="result no"><h2>Laiks beidzās</h2><span class="gain">+0</span></div>`;
+      return res + `<div class="correct"><span class="mute">Pareizā atbilde:</span><br>${esc(s.q.o[s.c])}</div>` + rankBox() + topList();
+    }
+    if (s.phase === 'end') {
+      if (s.step < 3) return center('🥁', 'Skaties uz lielo ekrānu!', 'Tūlīt atklāsim uzvarētājus…');
+      if (!fxDone) { fxDone = true; FX.start(s.me.rank <= 3 ? 9000 : 5000, false); }
+      const medal = s.me.rank === 1 ? '🥇' : s.me.rank === 2 ? '🥈' : s.me.rank === 3 ? '🥉' : '🎉';
+      return center(medal, `Tava vieta: ${s.me.rank}.`, `${fmtPts(s.me.score)} punkti · ${s.me.of} dalībnieki`) + topList();
+    }
+    return '';
+  }
+  const rankBox = () => `<div class="rank"><b>${S.me.rank}.</b> vieta no ${S.me.of}<br><span class="mute">${fmtPts(S.me.score)} punkti kopā</span></div>`;
+  const topList = () => S.top ? `<div class="panel top"><h3>Top 5</h3>${S.top.map(p => `<div class="row ${p.me ? 'me' : ''}"><span class="pl">${p.rank}.</span>${avHtml(p.av)}<span class="nm">${esc(p.name)}</span><span class="pts">${fmtPts(p.score)}</span></div>`).join('')}</div>` : '';
+
+  function bind(){
+    const f = document.getElementById('jf');
+    if (f) {
+      f.querySelectorAll('[data-av]').forEach(b => b.onclick = () => {
+        prof.av = b.dataset.av;
+        f.querySelectorAll('[data-av]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      });
+      f.onsubmit = e => {
+        e.preventDefault();
+        const name = document.getElementById('nm').value.trim().slice(0, 20);
+        if (!name) { document.getElementById('nm').focus(); return; }
+        prof.name = name; store.set('kk-profile', prof);
+        if (conn && conn.open) { conn.send({t: 'join', pid, name, av: prof.av}); editing = false; joined = true;
+          if (S) S.me = Object.assign({}, S.me, {name, av: prof.av}); draw(true); }
+      };
+    }
+    const ed = document.getElementById('edit'); if (ed) ed.onclick = () => { editing = true; draw(true); };
+    const bt = document.getElementById('btns');
+    if (bt) bt.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      if (local.pick != null) return;
+      const now = Date.now();
+      if (now < local.readyAt || now > local.endAt) return;
+      local.pick = +b.dataset.c;
+      try { conn.send({t: 'ans', q: S.qi, c: local.pick, ms: now - local.readyAt}); } catch(e){}
+      draw(true);
+    });
+  }
+  function frame(){
+    if (S && S.phase === 'q') {
+      const now = Date.now(), b = document.getElementById('pbar'), bt = document.getElementById('btns'), msg = document.getElementById('pmsg');
+      const waiting = now < local.readyAt;
+      if (bt) bt.style.visibility = waiting ? 'hidden' : 'visible';
+      if (msg && waiting) msg.textContent = 'Gatavojies…';
+      else if (msg && local.pick == null) msg.textContent = now > local.endAt ? 'Laiks beidzās' : '';
+      if (b) b.style.transform = `scaleX(${waiting ? 1 : Math.max(0, (local.endAt - now) / LIMIT)})`;
+    }
+    requestAnimationFrame(frame);
+  }
+  draw(true);
+  whenPeer(() => { connect(); requestAnimationFrame(frame); });
+}
+
+if (isHost) host(); else player();
+}
+</script>
+</body>
+</html>
